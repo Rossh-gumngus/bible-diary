@@ -102,6 +102,7 @@ export const store = {
         if (!ls || (rs.updatedAt || 0) > (ls.updatedAt || 0)) { L[c][id] = rs; changed = true; }
       }
     }
+    if (remote.periTitles && (remote.periTitlesAt || 0) > (L.periTitlesAt || 0)) { L.periTitles = remote.periTitles; L.periTitlesAt = remote.periTitlesAt; changed = true; }
     if (changed) this.save();
     return changed;
   }

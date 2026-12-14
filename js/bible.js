@@ -3,7 +3,9 @@ import { DATA } from './data.js';
 export const V = DATA.V;               // verse counts: V[book][chapter-1]
 export const TOTAL = DATA.TOTAL;       // 31102
 export const PLANS = DATA.PLANS;       // { p60: [[s,e],...], p90: [...] }
-export const PERICOPES = DATA.PERICOPES || null; // per book: [[s, e, title], ...]
+// pericope boundaries (Azeri Study Bible section starts), per book: [[s, e], ...]
+export const PERICOPES = (DATA.PERI || []).map((starts, b) => starts.map((s, i) => [s, i + 1 < starts.length ? starts[i + 1] - 1 : BOOK_END(b)]));
+function BOOK_END(b) { let n = 0; for (let k = 0; k <= b; k++) for (const c of DATA.V[k]) n += c; return n - 1; }
 export const OT_BOOKS = 39;
 
 // start index of each chapter

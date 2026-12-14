@@ -236,7 +236,8 @@ function pericopeList(b) {
   const P = PERICOPES && PERICOPES[b];
   if (!P || !P.length) return '';
   const t = L();
-  return `<div class="plabel2">${t.pericopes}</div><div class="perilist">${P.map(p => `<button class="peri" data-act="pickPericope" data-s="${p[0]}" data-e="${p[1]}" data-t="${esc(p[2] || '')}"><b>${esc(refText(p[0], p[1], lang()))}</b>${p[2] ? `<span>${esc(p[2])}</span>` : ''}</button>`).join('')}</div>`;
+  const T2 = store.data.periTitles || {};
+  return `<div class="plabel2">${t.pericopes}: ${esc(bookName(b, lang()))}</div><div class="perilist">${P.map(p => { const ti = T2[p[0]] || ''; return `<button class="peri" data-act="pickPericope" data-s="${p[0]}" data-e="${p[1]}" data-t="${esc(ti)}"><b>${esc(refText(p[0], p[1], lang()))}</b>${ti ? `<span>${esc(ti)}</span>` : ''}</button>`; }).join('')}</div>`;
 }
 
 // ---------- HISTORY view ----------
@@ -275,6 +276,10 @@ function settingsView() {
       ${S.plan ? `<p class="note dark">${fmt(t.planStarted, { d: niceDate(dayKey(S.plan.startedAt)) })}</p><button class="btn dark" data-act="restartPlan">${t.restartPlan}</button>` : ''}
       <p class="note dark">${t.plansCredit}</p></section>
     <section class="sbox sapphire"><h2>${t.syncTitle}</h2>${syncInfo}</section>
+    <section class="sbox ruby"><h2>${t.periTitle}</h2>
+      <p>${store.data.periTitles ? fmt(t.periLoaded, { n: Object.keys(store.data.periTitles).length }) : t.periNone}</p>
+      <label class="btn dark filebtn">${t.periImport}<input type="file" accept=".json,application/json" id="periFile" hidden></label>
+      <p class="note dark" id="periMsg"></p></section>
   </div>`;
 }
 
@@ -312,8 +317,9 @@ function pickerModal() {
     const r = P.rows[0], b = loc(Math.min(r[0], r[1])).b;
     return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="${t.chooseText}">
       <h2 class="modal-title">${t.chooseText}</h2>
-      <div class="plabel2">${t.customRange}</div>${rows}
+      <p class="note">${t.pickBookHint}</p>
       ${pericopeList(b)}
+      <div class="plabel2">${t.customRange}</div>${rows}
       <div class="btns end"><button class="btn link" data-act="closeModal">${t.back}</button><button class="btn gold" data-act="createStudy">${t.startStudy}</button></div>
     </div></div>`;
   }
@@ -455,6 +461,16 @@ document.addEventListener('input', e => {
   store.put('studies', st, true);
 });
 document.addEventListener('change', e => {
+  if (e.target.id === 'periFile' && e.target.files[0]) {
+    e.target.files[0].text().then(txt => {
+      try {
+        const j = JSON.parse(txt);
+        if (j.type !== 'bible-diary-pericope-titles' || !j.titles) throw new Error();
+        store.data.periTitles = j.titles; store.data.periTitlesAt = Date.now(); store.save(); render();
+      } catch { const m = $('#periMsg'); if (m) m.textContent = L().periBad; }
+    });
+    return;
+  }
   const ta = e.target.closest('textarea[data-study]');
   if (ta) { const st = store.data.studies[ta.dataset.study], card = $('#studyCard'); if (st && card) card.innerHTML = `<h2>${L().card}</h2>${studyCard(st)}`; return; }
   const g = e.target.closest('select[data-studygenre]');
