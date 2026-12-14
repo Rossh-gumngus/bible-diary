@@ -1,4 +1,4 @@
-const CACHE = 'bd-v3';
+const CACHE = 'bd-v4';
 const SHELL = ['./', './index.html', './css/app.css', './js/app.js', './js/store.js', './js/sync.js', './js/bible.js', './js/data.js', './js/i18n.js', './js/questions.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });

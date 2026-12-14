@@ -5,7 +5,7 @@ import { V, TOTAL, PLANS, PERICOPES, idx, loc, bookName, refText, chapterCount, 
 import { GENRES, GENRE_NAMES, STAGES, guessGenre, questionsFor, CARD_KEYS } from './questions.js';
 
 const $ = s => document.querySelector(s);
-const app = { view: 'read', modal: null, picker: null, notesTab: 'studies', studyId: null };
+const app = { view: 'read', modal: null, picker: null, notesTab: 'studies', studyId: null, year: new Date().getFullYear() };
 const L = () => T[store.data.settings.lang] || T.ru;
 const lang = () => store.data.settings.lang || 'ru';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -26,6 +26,10 @@ const MONTHS = {
   ru: ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'],
   az: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr']
 };
+const MONTHS_NOM = {
+  ru: ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'],
+  az: ['Yanvar', 'Fevral', 'Mart', 'Aprel', 'May', 'İyun', 'İyul', 'Avqust', 'Sentyabr', 'Oktyabr', 'Noyabr', 'Dekabr']
+};
 function niceDate(key) {
   const [y, m, d] = key.split('-').map(Number);
   return `${d} ${MONTHS[lang()][m - 1]} ${y}`;
@@ -42,7 +46,7 @@ function header() {
     : `<button class="pill ${app.view === v ? 'on' : ''}" data-act="view" data-v="${v}">${label}</button>`;
   return `<header class="top">
     <div class="brand"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="brand-name">${t.appName}</div></div>
-    <nav class="nav" aria-label="nav">${tab('read', t.navRead)}${tab('stats', t.navStats)}${tab('notes', t.navNotes)}${tab('history', t.navHistory)}${tab('settings', t.navSettings)}</nav>
+    <nav class="nav" aria-label="nav">${tab('read', t.navRead)}${tab('stats', t.navStats)}${tab('notes', t.navNotes)}${tab('year', t.navYear)}${tab('history', t.navHistory)}${tab('settings', t.navSettings)}</nav>
     <div class="lang"><button class="${lang() === 'ru' ? 'on' : ''}" data-act="lang" data-v="ru">RU</button><button class="${lang() === 'az' ? 'on' : ''}" data-act="lang" data-v="az">AZ</button></div>
   </header>${syncBar()}`;
 }
@@ -240,6 +244,93 @@ function pericopeList(b) {
   return `<div class="plabel2">${t.pericopes}: ${esc(bookName(b, lang()))}</div><div class="perilist">${P.map(p => { const ti = T2[p[0]] || ''; return `<button class="peri" data-act="pickPericope" data-s="${p[0]}" data-e="${p[1]}" data-t="${esc(ti)}"><b>${esc(refText(p[0], p[1], lang()))}</b>${ti ? `<span>${esc(ti)}</span>` : ''}</button>`; }).join('')}</div>`;
 }
 
+
+// ---------- BOOK OF THE YEAR ----------
+function yearView() {
+  const t = L(), Y = app.year, ys = String(Y);
+  const inYear = ts => new Date(ts).getFullYear() === Y;
+  const sessions = store.sessionList().filter(s => inYear(s.start)).sort((a, b) => a.start - b.start);
+  const years = new Set([new Date().getFullYear()]);
+  store.sessionList().forEach(s => years.add(new Date(s.start).getFullYear()));
+  store.list('studies').forEach(s => years.add(new Date(s.created).getFullYear()));
+  const ysel = [...years].sort().map(y => `<button class="pill ${y === Y ? 'on' : ''}" data-act="setYear" data-v="${y}">${y}</button>`).join('');
+
+  const perDay = new Map(); let total = 0;
+  for (const s of sessions) { const k = dayKey(s.start); perDay.set(k, (perDay.get(k) || 0) + s.sec); total += s.sec; }
+  const days = [...perDay.keys()].sort();
+  let longest = 0, run = 0, prev = null;
+  for (const d of days) { run = prev && addDays(prev, 1) === d ? run + 1 : 1; longest = Math.max(longest, run); prev = d; }
+  const secs = sessions.map(s => s.sec);
+  const months = Array(12).fill(0); for (const s of sessions) months[new Date(s.start).getMonth()] += s.sec;
+  const maxM = Math.max(60, ...months);
+  const ranges = mergeRanges(sessions.flatMap(s => s.ranges || []));
+  const verses = ranges.reduce((n, r) => n + r[1] - r[0] + 1, 0);
+  // completed books this year
+  const read = new Uint8Array(TOTAL); for (const [a, z] of ranges) for (let i = a; i <= z; i++) read[i] = 1;
+  const booksDone = []; let off = 0;
+  V.forEach((chs, b) => { const n = chs.reduce((x, y) => x + y, 0); let all = true; for (let i = off; i < off + n; i++) if (!read[i]) { all = false; break; } if (all) booksDone.push(b); off += n; });
+  const byBook = new Map(); for (const r of ranges) { const b = loc(r[0]).b; if (!byBook.has(b)) byBook.set(b, []); byBook.get(b).push(r); }
+
+  // calendar: 12 month blocks
+  const goalSec = ((store.data.settings.goals.slice(-1)[0] || {}).min || 30) * 60;
+  const cal = MONTHS_NOM[lang()].map((mn, m) => {
+    const first = new Date(Y, m, 1), dim = new Date(Y, m + 1, 0).getDate(), pad = (first.getDay() + 6) % 7;
+    let cells = '<i class="ycal x"></i>'.repeat(pad);
+    for (let d = 1; d <= dim; d++) {
+      const k = `${ys}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, v = perDay.get(k) || 0;
+      const lv = v === 0 ? 0 : v < goalSec * 0.5 ? 1 : v < goalSec ? 2 : v < goalSec * 1.5 ? 3 : 4;
+      cells += `<i class="ycal l${lv}" title="${d} ${mn}: ${dur(v)}"></i>`;
+    }
+    return `<div class="ymonth"><div class="ymname">${mn}</div><div class="ygrid">${cells}</div></div>`;
+  }).join('');
+
+  const studies = store.list('studies').filter(s => inYear(s.created)).sort((a, b) => a.range[0] - b.range[0]);
+  const ideas = studies.filter(s => s.sermon);
+  const prayers = store.list('prayers').filter(p => inYear(p.created) || (p.answeredAt && inYear(p.answeredAt))).sort((a, b) => a.created - b.created);
+
+  const stat = (k, v, c) => `<div class="ystat ${c}"><div class="kicker">${k}</div><div class="yv">${v}</div></div>`;
+  const studyBlock = st => {
+    const qs = questionsFor(st.genre, lang());
+    const answered = qs.map(sg => {
+      const items = sg.items.filter(q => (st.answers?.[q.id] || '').trim());
+      if (!items.length) return '';
+      return `<div class="ystage"><div class="kicker">${STAGES[lang()][sg.stage]}</div>${items.map(q => `<div class="yqa"><div class="yq">${esc(q.text)}</div><div class="ya">${esc(st.answers[q.id])}</div></div>`).join('')}</div>`;
+    }).join('');
+    return `<article class="ystudy"><h3>${esc(refText(st.range[0], st.range[1], lang()))}${st.title ? ` <span>· ${esc(st.title)}</span>` : ''}${st.sermon ? ' <b class="star">★</b>' : ''}</h3>
+      <div class="ycard">${studyCard(st)}</div>${answered}</article>`;
+  };
+  let journal = '', lastDay = '';
+  for (const s of sessions) {
+    const d = dayKey(s.start);
+    const refs = mergeRanges(s.ranges || []).map(r => esc(refText(r[0], r[1], lang()))).join('; ');
+    journal += `<tr><td>${d !== lastDay ? niceDate(d) : ''}</td><td>${s.manual ? '—' : hhmm(s.start)}</td><td>${dur(s.sec)}</td><td>${refs || '—'}</td></tr>`;
+    lastDay = d;
+  }
+
+  return `<div class="noprint"><div class="nav">${ysel}</div><div class="btns" style="margin-top:12px"><button class="btn gold" data-act="print">${t.yearPrint}</button><span class="muted">${t.yearPrintHint}</span></div></div>
+  <div class="book">
+    <section class="ycover">
+      <div class="logo big" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="kicker">${t.appName}</div>
+      <h1>${t.navYear} ${Y}</h1>
+    </section>
+    <section class="ysec"><div class="ystats">
+      ${stat(t.allTime, dur(total), 'gold')}${stat(t.count, sessions.length, 'ruby')}${stat(t.daysRead, days.length, 'emerald')}${stat(t.longStreak, `${longest} ${t.days}`, 'sapphire')}
+      ${stat(t.longestS, secs.length ? dur(Math.max(...secs)) : t.none, 'emerald')}${stat(t.average, secs.length ? dur(total / secs.length) : t.none, 'sapphire')}${stat(t.yearVerses, `${verses} · ${pct(verses / TOTAL)}`, 'gold')}${stat(t.yearBooksDone, booksDone.length, 'ruby')}
+    </div></section>
+    <section class="ysec"><h2>${t.yearMonths}</h2><div class="ymonths">${months.map((v, m) => `<div class="ymcol"><div class="ymbar" style="height:${Math.max(2, v / maxM * 100)}%"></div><div class="ymlab">${MONTHS_NOM[lang()][m].slice(0, 3)}</div><div class="ymv">${Math.round(v / 60)}</div></div>`).join('')}</div></section>
+    <section class="ysec"><h2>${t.calendar}</h2><div class="ycalwrap">${cal}</div></section>
+    <section class="ysec"><h2>${t.yearRead}</h2>
+      ${booksDone.length ? `<p><b>${t.yearBooksDone}:</b> ${booksDone.map(b => esc(bookName(b, lang()))).join(', ')}</p>` : ''}
+      ${byBook.size ? `<div class="yread">${[...byBook.entries()].map(([b, rs]) => `<div><b>${esc(bookName(b, lang()))}</b> ${rs.map(r => esc(refText(r[0], r[1], lang()).replace(bookName(b, lang()) + ' ', ''))).join('; ')}</div>`).join('')}</div>` : `<p class="muted">${t.none}</p>`}
+    </section>
+    ${ideas.length ? `<section class="ysec"><h2>${t.tabIdeas}</h2><ol class="yideas">${ideas.map(s => `<li><b>${esc(refText(s.range[0], s.range[1], lang()))}</b>${s.answers?.h2 ? ` — ${esc(s.answers.h2)}` : s.answers?.m3 ? ` — ${esc(s.answers.m3)}` : ''}</li>`).join('')}</ol></section>` : ''}
+    ${studies.length ? `<section class="ysec"><h2>${t.notesTitle}</h2>${studies.map(studyBlock).join('')}</section>` : ''}
+    ${prayers.length ? `<section class="ysec"><h2>${t.tabPrayers}</h2><div class="yprayers">${prayers.map(p => `<div class="yprayer ${p.answeredAt ? 'done' : ''}"><div>${esc(p.text)}</div><small>${niceDate(dayKey(p.created))}${p.answeredAt ? ' · ' + fmt(t.answeredOn, { d: niceDate(dayKey(p.answeredAt)) }) : ''}</small></div>`).join('')}</div></section>` : ''}
+    <section class="ysec"><h2>${t.yearJournal}</h2>${sessions.length ? `<table class="yjournal"><thead><tr><th>${t.date}</th><th></th><th>${t.minutes}</th><th>${t.yearPassages}</th></tr></thead><tbody>${journal}</tbody></table>` : `<p class="muted">${t.empty}</p>`}</section>
+  </div>`;
+}
+
 // ---------- HISTORY view ----------
 function historyView() {
   const t = L(), list = store.sessionList();
@@ -374,6 +465,7 @@ function render() {
   if (app.view === 'stats') body = statsView(c);
   else if (app.view === 'history') body = historyView();
   else if (app.view === 'notes') body = notesView();
+  else if (app.view === 'year') body = yearView();
   else if (app.view === 'settings') body = settingsView();
   else body = readView(c);
   document.documentElement.lang = lang();
@@ -415,6 +507,8 @@ document.addEventListener('click', e => {
     case 'disconnect': sync.disconnect(); render(); break;
     case 'syncNow': sync.hasToken() ? sync.syncNow() : sync.tapRefresh(); break;
     case 'syncTap': sync.tapRefresh(); break;
+    case 'setYear': app.year = Number(v); render(); break;
+    case 'print': window.print(); break;
     case 'notesTab': app.notesTab = v; app.studyId = null; render(); break;
     case 'newStudy': {
       const c = compute(store.data, 0);

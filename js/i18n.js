@@ -1,6 +1,7 @@
 export const T = {
   ru: {
     appName: 'Дневник чтения',
+    yearPrint: 'Печать / сохранить в PDF', yearPrintHint: 'В окне печати выберите «Сохранить как PDF».', yearVerses: 'Стихов прочитано', yearBooksDone: 'Книги прочитаны целиком', yearMonths: 'Минуты по месяцам', yearRead: 'Что прочитано', yearJournal: 'Журнал сеансов', yearPassages: 'Отрывки',
     pickBookHint: 'Выберите книгу в поле «С», затем перикопу из списка — или задайте свои границы.',
     periTitle: 'Заголовки перикоп', periNone: 'Границы перикоп уже есть. Чтобы видеть их названия из Azeri Study Bible, загрузите файл с заголовками.', periLoaded: 'Загружено заголовков: {n}', periImport: 'Загрузить файл заголовков', periBad: 'Это не файл заголовков перикоп.',
     notesTitle: 'Размышления', tabStudies: 'Разборы', tabIdeas: 'Идеи для проповедей', tabPrayers: 'Молитвы',
@@ -50,6 +51,7 @@ export const T = {
   },
   az: {
     appName: 'Oxu gündəliyi',
+    yearPrint: 'Çap et / PDF kimi saxla', yearPrintHint: 'Çap pəncərəsində «PDF kimi saxla» seçin.', yearVerses: 'Oxunan ayələr', yearBooksDone: 'Tam oxunan kitablar', yearMonths: 'Aylar üzrə dəqiqələr', yearRead: 'Nə oxunub', yearJournal: 'Seanslar jurnalı', yearPassages: 'Parçalar',
     pickBookHint: '«Başlanğıc» sahəsində kitabı seçin, sonra siyahıdan perikopu — və ya öz sərhədlərinizi təyin edin.',
     periTitle: 'Perikop başlıqları', periNone: 'Perikop sərhədləri artıq var. Azeri Study Bible başlıqlarını görmək üçün başlıqlar faylını yükləyin.', periLoaded: 'Yüklənmiş başlıqlar: {n}', periImport: 'Başlıqlar faylını yüklə', periBad: 'Bu perikop başlıqları faylı deyil.',
     notesTitle: 'Düşüncələr', tabStudies: 'Təhlillər', tabIdeas: 'Vəz ideyaları', tabPrayers: 'Dualar',
