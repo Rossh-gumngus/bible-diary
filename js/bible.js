@@ -3,6 +3,7 @@ import { DATA } from './data.js';
 export const V = DATA.V;               // verse counts: V[book][chapter-1]
 export const TOTAL = DATA.TOTAL;       // 31102
 export const PLANS = DATA.PLANS;       // { p60: [[s,e],...], p90: [...] }
+export const PERICOPES = DATA.PERICOPES || null; // per book: [[s, e, title], ...]
 export const OT_BOOKS = 39;
 
 // start index of each chapter

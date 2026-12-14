@@ -1,6 +1,7 @@
 import { TOTAL, PLANS, mergeRanges, rangeLen, OT_END, V, bookRange } from './bible.js';
 
 const KEY = 'bd.data.v1';
+const COLLECTIONS = ['studies', 'prayers'];
 const TKEY = 'bd.timer.v1';
 
 export function dayKey(t) {
@@ -19,7 +20,7 @@ function daysBetween(a, b) { // inclusive count from a to b
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 function blank() {
-  return { v: 1, settings: { lang: 'ru', goals: [], plan: null, updatedAt: 0 }, sessions: {} };
+  return { v: 1, settings: { lang: 'ru', goals: [], plan: null, updatedAt: 0 }, sessions: {}, studies: {}, prayers: {} };
 }
 
 export const store = {
@@ -29,6 +30,7 @@ export const store = {
 
   load() {
     try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) this.data = d; } catch {}
+    for (const c of COLLECTIONS) if (!this.data[c]) this.data[c] = {};
     try { const t = JSON.parse(localStorage.getItem(TKEY)); if (t) this.timer = t; } catch {}
   },
   save(changed = true) {
@@ -62,6 +64,17 @@ export const store = {
     this.data.sessions[id] = { id, deleted: true, updatedAt: Date.now() };
     this.save();
   },
+  // generic collections (studies, prayers): quiet=true saves without re-rendering
+  put(coll, obj, quiet = false) {
+    obj.updatedAt = Date.now();
+    this.data[coll][obj.id] = obj;
+    if (quiet) { try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch {} this.quietListeners.forEach(f => f()); }
+    else this.save();
+  },
+  remove(coll, id) { this.data[coll][id] = { id, deleted: true, updatedAt: Date.now() }; this.save(); },
+  list(coll) { return Object.values(this.data[coll] || {}).filter(x => !x.deleted); },
+  quietListeners: new Set(),
+  onQuiet(f) { this.quietListeners.add(f); },
   sessionList() {
     return Object.values(this.data.sessions).filter(s => !s.deleted).sort((a, b) => b.start - a.start);
   },
@@ -82,9 +95,12 @@ export const store = {
     let changed = false;
     const L = this.data;
     if ((remote.settings?.updatedAt || 0) > (L.settings.updatedAt || 0)) { L.settings = remote.settings; changed = true; }
-    for (const [id, rs] of Object.entries(remote.sessions || {})) {
-      const ls = L.sessions[id];
-      if (!ls || (rs.updatedAt || 0) > (ls.updatedAt || 0)) { L.sessions[id] = rs; changed = true; }
+    for (const c of ['sessions', ...COLLECTIONS]) {
+      if (!L[c]) L[c] = {};
+      for (const [id, rs] of Object.entries(remote[c] || {})) {
+        const ls = L[c][id];
+        if (!ls || (rs.updatedAt || 0) > (ls.updatedAt || 0)) { L[c][id] = rs; changed = true; }
+      }
     }
     if (changed) this.save();
     return changed;

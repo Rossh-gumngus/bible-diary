@@ -1,10 +1,11 @@
 import { T, fmt } from './i18n.js';
 import { store, compute, todayKey, dayKey, addDays, uid } from './store.js';
 import { sync } from './sync.js';
-import { V, TOTAL, PLANS, idx, loc, bookName, refText, chapterCount, verseCount, mergeRanges } from './bible.js';
+import { V, TOTAL, PLANS, PERICOPES, idx, loc, bookName, refText, chapterCount, verseCount, mergeRanges } from './bible.js';
+import { GENRES, GENRE_NAMES, STAGES, guessGenre, questionsFor, CARD_KEYS } from './questions.js';
 
 const $ = s => document.querySelector(s);
-const app = { view: 'read', modal: null, picker: null };
+const app = { view: 'read', modal: null, picker: null, notesTab: 'studies', studyId: null };
 const L = () => T[store.data.settings.lang] || T.ru;
 const lang = () => store.data.settings.lang || 'ru';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -41,7 +42,7 @@ function header() {
     : `<button class="pill ${app.view === v ? 'on' : ''}" data-act="view" data-v="${v}">${label}</button>`;
   return `<header class="top">
     <div class="brand"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="brand-name">${t.appName}</div></div>
-    <nav class="nav" aria-label="nav">${tab('read', t.navRead)}${tab('stats', t.navStats)}${tab('history', t.navHistory)}${tab('settings', t.navSettings)}</nav>
+    <nav class="nav" aria-label="nav">${tab('read', t.navRead)}${tab('stats', t.navStats)}${tab('notes', t.navNotes)}${tab('history', t.navHistory)}${tab('settings', t.navSettings)}</nav>
     <div class="lang"><button class="${lang() === 'ru' ? 'on' : ''}" data-act="lang" data-v="ru">RU</button><button class="${lang() === 'az' ? 'on' : ''}" data-act="lang" data-v="az">AZ</button></div>
   </header>${syncBar()}`;
 }
@@ -150,11 +151,92 @@ function statsView(c) {
     ${box(t.statSessions, 'emerald', row(t.count, c.sessionsCount) + row(t.shortest, c.shortest ? dur(c.shortest) : t.none) + row(t.longestS, c.longestSession ? dur(c.longestSession) : t.none) + row(t.average, c.avgSession ? dur(c.avgSession) : t.none) + row(t.favTime, c.favTime ? t[c.favTime] : t.none) + row(t.favDay, c.favWd !== null ? t.wd[c.favWd] : t.none))}
     ${box(t.statDays, 'sapphire', row(t.daysRead, c.daysRead) + row(t.daysShare, pct(c.daysRead / Math.max(1, c.spanDays))) + row(t.daysMissed, Math.max(0, c.spanDays - c.daysRead)))}
     ${box(t.statText, 'gold', row(t.bibleRounds, roundsText(c.bible)) + row(t.ot, roundsText(c.ot)) + row(t.nt, roundsText(c.nt)) + row(t.chaptersRead, `${c.chaptersRead} / 1189`) + row(t.planProgress, p ? `${t[p.id]}: ${p.done} / ${p.total}` : t.none))}
+    ${box(t.statNotes, 'emerald', row(t.studiesCount, store.list('studies').length) + row(t.ideasCount, store.list('studies').filter(x => x.sermon).length) + row(t.prayersCount, store.list('prayers').length) + row(t.prayersAnswered, store.list('prayers').filter(x => x.answeredAt).length))}
     ${box(t.statPace, 'ruby', row(t.perChapter, c.secPerChapter ? (c.secPerChapter / 60).toFixed(1) : t.none) + row(t.planLeft, c.planLeftSec ? dur(c.planLeftSec) : t.none))}
   </div>
   <section class="card"><h2 class="h2">${t.calendar}</h2><div class="calgrid">${cells}</div></section>
   <section class="card"><h2 class="h2">${t.booksTitle}</h2><div class="books">${books}</div>
   ${lang() === 'ru' ? `<p class="note">${t.psalmNote} ${t.canonNote}</p>` : ''}</section>`;
+}
+
+
+// ---------- NOTES (reflections) view ----------
+function studyProgress(st) {
+  const qs = questionsFor(st.genre, lang()).flatMap(x => x.items);
+  const a = qs.filter(q => (st.answers?.[q.id] || '').trim()).length;
+  return [a, qs.length];
+}
+function studyCard(st) {
+  const t = L(), A = st.answers || {};
+  const parts = [['m3', t.cardExeg], ['h1', t.cardNeed], ['h2', t.cardHom], ['h4', t.cardPlan], ['h5', t.cardApp]]
+    .filter(([k]) => (A[k] || '').trim())
+    .map(([k, label]) => `<div class="cardrow"><div class="kicker">${label}</div><div class="cardtext">${esc(A[k])}</div></div>`).join('');
+  return parts || `<p class="note dark">${t.cardEmpty}</p>`;
+}
+function notesView() {
+  const t = L();
+  if (app.studyId) return studyEditor(store.data.studies[app.studyId]);
+  const tabs = ['studies', 'ideas', 'prayers'].map(k => `<button class="pill ${app.notesTab === k ? 'on' : ''}" data-act="notesTab" data-v="${k}">${t['tab' + k[0].toUpperCase() + k.slice(1)]}</button>`).join('');
+  let body = '';
+  if (app.notesTab === 'prayers') body = prayersView();
+  else {
+    let list = store.list('studies').sort((a, b) => b.updatedAt - a.updatedAt);
+    if (app.notesTab === 'ideas') list = list.filter(x => x.sermon);
+    body = `${app.notesTab === 'studies' ? `<button class="btn gold" data-act="newStudy">${t.newStudy}</button>` : ''}`;
+    if (!list.length) body += `<p class="muted big-empty">${app.notesTab === 'ideas' ? t.noIdeas : t.noStudies}</p>`;
+    else body += `<div class="slist">${list.map(st => {
+      const [a, n] = studyProgress(st);
+      const idea = app.notesTab === 'ideas' ? `<div class="sidea">${esc(st.answers?.h2 || st.answers?.m3 || '')}</div>` : '';
+      return `<button class="sitem g-${st.genre}" data-act="openStudy" data-id="${st.id}">
+        <span class="sref">${esc(refText(st.range[0], st.range[1], lang()))}</span>
+        ${st.title ? `<span class="stitle">${esc(st.title)}</span>` : ''}${idea}
+        <span class="smeta">${GENRE_NAMES[lang()][st.genre]} · ${fmt(t.answered, { a, b: n })}${st.sermon ? ` · <b>★ ${t.sermonIdea}</b>` : ''}</span>
+        <span class="sbar"><i style="width:${Math.round(a / n * 100)}%"></i></span></button>`;
+    }).join('')}</div>`;
+  }
+  return `<h1 class="page-title">${t.notesTitle}</h1><div class="nav">${tabs}</div>${body}`;
+}
+function studyEditor(st) {
+  const t = L();
+  if (!st || st.deleted) { app.studyId = null; return notesView(); }
+  const stages = questionsFor(st.genre, lang());
+  const gsel = GENRES.map(g => `<option value="${g}" ${g === st.genre ? 'selected' : ''}>${GENRE_NAMES[lang()][g]}</option>`).join('');
+  const colors = { obs: 'sapphire', int: 'gold', idea: 'emerald', hom: 'ruby' };
+  const blocks = stages.map((sg, si) => `<details class="stage st-${colors[sg.stage]}" ${si === 0 || sg.items.some(q => (st.answers?.[q.id] || '').trim()) ? 'open' : ''}>
+      <summary><span class="snum">${si + 1}</span>${STAGES[lang()][sg.stage]}</summary>
+      ${sg.items.map(q => `<label class="q"><span>${esc(q.text)}</span><textarea data-study="${st.id}" data-q="${q.id}" rows="3">${esc(st.answers?.[q.id] || '')}</textarea></label>`).join('')}
+    </details>`).join('');
+  return `<button class="btn link" data-act="closeStudy">${t.allStudies}</button>
+    <section class="card study-head">
+      <div class="kicker gold">${t.notesTitle}</div>
+      <h1 class="portion">${esc(refText(st.range[0], st.range[1], lang()))}</h1>
+      ${st.title ? `<div class="muted">${esc(st.title)}</div>` : ''}
+      <div class="study-tools">
+        <label class="inline">${t.genre} <select data-studygenre="${st.id}">${gsel}</select></label>
+        <label class="inline check"><input type="checkbox" data-studysermon="${st.id}" ${st.sermon ? 'checked' : ''}> ★ ${t.sermonIdea}</label>
+      </div>
+      <p class="note">${t.method}</p>
+    </section>
+    ${blocks}
+    <section class="sbox gold" id="studyCard"><h2>${t.card}</h2>${studyCard(st)}</section>
+    <button class="btn link" data-act="delStudy" data-id="${st.id}">${t.deleteStudy}</button>`;
+}
+function prayersView() {
+  const t = L();
+  const list = store.list('prayers').sort((a, b) => (a.answeredAt ? 1 : 0) - (b.answeredAt ? 1 : 0) || b.created - a.created);
+  const items = list.map(p => `<div class="prayer ${p.answeredAt ? 'done' : ''}">
+      <div class="ptext">${esc(p.text)}</div>
+      <div class="pmeta">${niceDate(dayKey(p.created))}${p.answeredAt ? ' · ' + fmt(t.answeredOn, { d: niceDate(dayKey(p.answeredAt)) }) : ''}</div>
+      <div class="btns"><button class="btn ${p.answeredAt ? 'ghost' : 'emer'} sm" data-act="togglePrayer" data-id="${p.id}">${p.answeredAt ? t.unmark : t.markAnswered}</button><button class="btn link sm" data-act="delPrayer" data-id="${p.id}">${t.del}</button></div>
+    </div>`).join('');
+  return `<div class="prayer-new"><textarea id="prayerIn" rows="2" placeholder="${t.prayerPh}" aria-label="${t.prayerPh}"></textarea><button class="btn gold" data-act="addPrayer">${t.addPrayer}</button></div>
+    ${list.length ? `<div class="plist">${items}</div>` : `<p class="muted big-empty">${t.noPrayers}</p>`}`;
+}
+function pericopeList(b) {
+  const P = PERICOPES && PERICOPES[b];
+  if (!P || !P.length) return '';
+  const t = L();
+  return `<div class="plabel2">${t.pericopes}</div><div class="perilist">${P.map(p => `<button class="peri" data-act="pickPericope" data-s="${p[0]}" data-e="${p[1]}" data-t="${esc(p[2] || '')}"><b>${esc(refText(p[0], p[1], lang()))}</b>${p[2] ? `<span>${esc(p[2])}</span>` : ''}</button>`).join('')}</div>`;
 }
 
 // ---------- HISTORY view ----------
@@ -226,6 +308,15 @@ function pickerModal() {
       <div class="pcol"><span class="plabel">${t.to}</span>${selects(i, 1, r[1])}</div>
       <div class="pref">${esc(refText(Math.min(r[0], r[1]), Math.max(r[0], r[1]), lang()))}${P.rows.length > 1 ? ` <button class="btn link sm" data-act="rmRow" data-i="${i}">${t.remove}</button>` : ''}</div>
     </div>`).join('');
+  if (P.mode === 'study') {
+    const r = P.rows[0], b = loc(Math.min(r[0], r[1])).b;
+    return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="${t.chooseText}">
+      <h2 class="modal-title">${t.chooseText}</h2>
+      <div class="plabel2">${t.customRange}</div>${rows}
+      ${pericopeList(b)}
+      <div class="btns end"><button class="btn link" data-act="closeModal">${t.back}</button><button class="btn gold" data-act="createStudy">${t.startStudy}</button></div>
+    </div></div>`;
+  }
   const manual = P.mode === 'manual' ? `<div class="manual"><label class="field"><span>${t.date}</span><input id="mDate" type="date" value="${P.date}" max="${todayKey()}"></label><label class="field"><span>${t.minutes}</span><input id="mMin" type="number" min="1" max="600" value="${P.minutes}"></label></div>`
     : `<div class="muted">${t.sessionLen}: <b>${dur(store.elapsed() / 1000)}</b></div>`;
   return `<div class="modal-back"><div class="modal" role="dialog" aria-modal="true" aria-label="${t.pickTitle}">
@@ -276,6 +367,7 @@ function render() {
   let body;
   if (app.view === 'stats') body = statsView(c);
   else if (app.view === 'history') body = historyView();
+  else if (app.view === 'notes') body = notesView();
   else if (app.view === 'settings') body = settingsView();
   else body = readView(c);
   document.documentElement.lang = lang();
@@ -317,6 +409,24 @@ document.addEventListener('click', e => {
     case 'disconnect': sync.disconnect(); render(); break;
     case 'syncNow': sync.hasToken() ? sync.syncNow() : sync.tapRefresh(); break;
     case 'syncTap': sync.tapRefresh(); break;
+    case 'notesTab': app.notesTab = v; app.studyId = null; render(); break;
+    case 'newStudy': {
+      const c = compute(store.data, 0);
+      const r = c.plan?.curRange ? [c.plan.curRange[0], Math.min(c.plan.curRange[1], idx(loc(c.plan.curRange[0]).b, loc(c.plan.curRange[0]).c, verseCount(loc(c.plan.curRange[0]).b, loc(c.plan.curRange[0]).c)))] : [0, idx(0, 1, verseCount(0, 1))];
+      app.picker = { mode: 'study', rows: [r], title: '' }; app.modal = 'picker'; render(); break;
+    }
+    case 'pickPericope': app.picker.rows = [[Number(b.dataset.s), Number(b.dataset.e)]]; app.picker.title = b.dataset.t || ''; render(); break;
+    case 'createStudy': {
+      const r = app.picker.rows[0], s0 = Math.min(r[0], r[1]), e0 = Math.max(r[0], r[1]), l0 = loc(s0);
+      const st = { id: uid(), range: [s0, e0], title: app.picker.title || '', genre: guessGenre(l0.b, l0.c), answers: {}, sermon: false, created: Date.now() };
+      store.put('studies', st); app.modal = null; app.picker = null; app.studyId = st.id; app.view = 'notes'; render(); window.scrollTo(0, 0); break;
+    }
+    case 'openStudy': app.studyId = b.dataset.id; render(); window.scrollTo(0, 0); break;
+    case 'closeStudy': app.studyId = null; render(); break;
+    case 'delStudy': if (confirm(L().delStudyConfirm)) { store.remove('studies', b.dataset.id); app.studyId = null; render(); } break;
+    case 'addPrayer': { const el = $('#prayerIn'); const txt = (el.value || '').trim(); if (txt) { store.put('prayers', { id: uid(), text: txt, created: Date.now(), answeredAt: 0 }); render(); } break; }
+    case 'togglePrayer': { const p = store.data.prayers[b.dataset.id]; if (p) { p.answeredAt = p.answeredAt ? 0 : Date.now(); store.put('prayers', p); render(); } break; }
+    case 'delPrayer': if (confirm(L().delConfirm)) { store.remove('prayers', b.dataset.id); render(); } break;
     case 'wPlan': welcomePlan = v; document.querySelectorAll('[data-act="wPlan"]').forEach(x => x.classList.toggle('on', x === b)); break;
     case 'welcomeGo': {
       const n = Math.max(1, Math.min(600, Number($('#wGoal').value) || 30));
@@ -334,8 +444,23 @@ document.addEventListener('change', e => {
   if (s.dataset.part === 'c') { c = Number(s.value); v = w === 0 ? 1 : verseCount(b, c); }
   if (s.dataset.part === 'v') v = Number(s.value);
   app.picker.rows[i][w] = idx(b, c, v);
+  if (app.picker.mode === 'study') app.picker.title = '';
   if (w === 0 && app.picker.rows[i][1] < app.picker.rows[i][0]) app.picker.rows[i][1] = idx(b, c, verseCount(b, c));
   render();
+});
+document.addEventListener('input', e => {
+  const ta = e.target.closest('textarea[data-study]'); if (!ta) return;
+  const st = store.data.studies[ta.dataset.study]; if (!st) return;
+  st.answers = st.answers || {}; st.answers[ta.dataset.q] = ta.value;
+  store.put('studies', st, true);
+});
+document.addEventListener('change', e => {
+  const ta = e.target.closest('textarea[data-study]');
+  if (ta) { const st = store.data.studies[ta.dataset.study], card = $('#studyCard'); if (st && card) card.innerHTML = `<h2>${L().card}</h2>${studyCard(st)}`; return; }
+  const g = e.target.closest('select[data-studygenre]');
+  if (g) { const st = store.data.studies[g.dataset.studygenre]; st.genre = g.value; store.put('studies', st); render(); return; }
+  const sm = e.target.closest('input[data-studysermon]');
+  if (sm) { const st = store.data.studies[sm.dataset.studysermon]; st.sermon = sm.checked; store.put('studies', st, true); }
 });
 // a tap refreshes an expired Google token without a separate prompt
 document.addEventListener('pointerdown', () => { if (sync.state.connected && !sync.hasToken()) sync.tapRefresh(); }, true);
@@ -346,7 +471,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 store.load();
 sync.load();
 store.onChange(() => sync.schedule());
-sync.onChange(() => { if (!app.modal) render(); });
+sync.onChange(() => { const a = document.activeElement; if (!app.modal && !(a && /TEXTAREA|INPUT|SELECT/.test(a.tagName))) render(); });
+store.onQuiet(() => sync.schedule());
 if (!store.data.settings.goals.length && !store.sessionList().length) app.modal = 'welcome';
 render();
 setInterval(tick, 1000);
