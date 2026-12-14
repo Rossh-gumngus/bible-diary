@@ -367,6 +367,7 @@ function settingsView() {
       ${S.plan ? `<p class="note dark">${fmt(t.planStarted, { d: niceDate(dayKey(S.plan.startedAt)) })}</p><button class="btn dark" data-act="restartPlan">${t.restartPlan}</button>` : ''}
       <p class="note dark">${t.plansCredit}</p></section>
     <section class="sbox sapphire"><h2>${t.syncTitle}</h2>${syncInfo}</section>
+    <section class="sbox gold"><h2>${t.resetTitle}</h2><p class="note dark">${t.resetNote}</p><button class="btn dark" data-act="resetAll">${t.resetBtn}</button></section>
     <section class="sbox ruby"><h2>${t.periTitle}</h2>
       <p>${store.data.periTitles ? fmt(t.periLoaded, { n: Object.keys(store.data.periTitles).length }) : t.periNone}</p>
       <label class="btn dark filebtn">${t.periImport}<input type="file" accept=".json,application/json" id="periFile" hidden></label>
@@ -507,6 +508,7 @@ document.addEventListener('click', e => {
     case 'disconnect': sync.disconnect(); render(); break;
     case 'syncNow': sync.hasToken() ? sync.syncNow() : sync.tapRefresh(); break;
     case 'syncTap': sync.tapRefresh(); break;
+    case 'resetAll': if (confirm(L().resetConfirm)) { store.reset(); app.view = 'read'; app.studyId = null; app.modal = 'welcome'; render(); sync.schedule(); } break;
     case 'setYear': app.year = Number(v); render(); break;
     case 'print': window.print(); break;
     case 'notesTab': app.notesTab = v; app.studyId = null; render(); break;

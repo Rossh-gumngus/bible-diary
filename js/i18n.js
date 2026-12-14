@@ -1,6 +1,7 @@
 export const T = {
   ru: {
     appName: 'Дневник чтения',
+    resetTitle: 'Начать с чистого листа', resetNote: 'Удалит все сеансы, цели, планы, разборы и молитвы — здесь и на Google Диске. Язык и заголовки перикоп останутся.', resetBtn: 'Удалить все данные', resetConfirm: 'Удалить ВСЕ данные дневника на всех устройствах и на Google Диске? Это нельзя отменить.',
     yearPrint: 'Печать / сохранить в PDF', yearPrintHint: 'В окне печати выберите «Сохранить как PDF».', yearVerses: 'Стихов прочитано', yearBooksDone: 'Книги прочитаны целиком', yearMonths: 'Минуты по месяцам', yearRead: 'Что прочитано', yearJournal: 'Журнал сеансов', yearPassages: 'Отрывки',
     pickBookHint: 'Выберите книгу в поле «С», затем перикопу из списка — или задайте свои границы.',
     periTitle: 'Заголовки перикоп', periNone: 'Границы перикоп уже есть. Чтобы видеть их названия из Azeri Study Bible, загрузите файл с заголовками.', periLoaded: 'Загружено заголовков: {n}', periImport: 'Загрузить файл заголовков', periBad: 'Это не файл заголовков перикоп.',
@@ -51,6 +52,7 @@ export const T = {
   },
   az: {
     appName: 'Oxu gündəliyi',
+    resetTitle: 'Təmiz vərəqdən başla', resetNote: 'Bütün seansları, hədəfləri, planları, təhlilləri və duaları silir — burada və Google Diskdə. Dil və perikop başlıqları qalır.', resetBtn: 'Bütün məlumatları sil', resetConfirm: 'Gündəliyin BÜTÜN məlumatları bütün cihazlarda və Google Diskdə silinsin? Bunu geri qaytarmaq olmaz.',
     yearPrint: 'Çap et / PDF kimi saxla', yearPrintHint: 'Çap pəncərəsində «PDF kimi saxla» seçin.', yearVerses: 'Oxunan ayələr', yearBooksDone: 'Tam oxunan kitablar', yearMonths: 'Aylar üzrə dəqiqələr', yearRead: 'Nə oxunub', yearJournal: 'Seanslar jurnalı', yearPassages: 'Parçalar',
     pickBookHint: '«Başlanğıc» sahəsində kitabı seçin, sonra siyahıdan perikopu — və ya öz sərhədlərinizi təyin edin.',
     periTitle: 'Perikop başlıqları', periNone: 'Perikop sərhədləri artıq var. Azeri Study Bible başlıqlarını görmək üçün başlıqlar faylını yükləyin.', periLoaded: 'Yüklənmiş başlıqlar: {n}', periImport: 'Başlıqlar faylını yüklə', periBad: 'Bu perikop başlıqları faylı deyil.',

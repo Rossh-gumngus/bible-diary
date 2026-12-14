@@ -89,11 +89,31 @@ export const store = {
   resumeTimer() { const t = this.timer; if (t.state !== 'paused') return; t.resumedAt = Date.now(); t.state = 'running'; this.saveTimer(); },
   resetTimer() { this.timer = { state: 'idle', accum: 0, resumedAt: 0, startedAt: 0 }; this.saveTimer(); },
 
+  // wipe everything except language and pericope titles; resetAt wins over older data on other devices
+  reset() {
+    const keep = { lang: this.data.settings.lang, periTitles: this.data.periTitles, periTitlesAt: this.data.periTitlesAt };
+    const now = Date.now();
+    this.data = blank();
+    this.data.settings.lang = keep.lang;
+    this.data.settings.updatedAt = now;
+    this.data.resetAt = now;
+    if (keep.periTitles) { this.data.periTitles = keep.periTitles; this.data.periTitlesAt = keep.periTitlesAt; }
+    this.resetTimer();
+    this.save();
+  },
   // --- merge for sync ---
   merge(remote) {
     if (!remote || remote.v !== 1) return false;
     let changed = false;
     const L = this.data;
+    if ((remote.resetAt || 0) > (L.resetAt || 0)) {
+      // another device started from scratch: drop everything older than that moment
+      for (const c of ['sessions', ...COLLECTIONS]) for (const [id, x] of Object.entries(L[c] || {})) if ((x.updatedAt || 0) < remote.resetAt) delete L[c][id];
+      if ((L.settings.updatedAt || 0) < remote.resetAt) L.settings = remote.settings;
+      L.resetAt = remote.resetAt; changed = true;
+    }
+    const cutoff = L.resetAt || 0;
+    for (const c of ['sessions', ...COLLECTIONS]) for (const [id, x] of Object.entries(remote[c] || {})) if ((x.updatedAt || 0) < cutoff) delete remote[c][id];
     if ((remote.settings?.updatedAt || 0) > (L.settings.updatedAt || 0)) { L.settings = remote.settings; changed = true; }
     for (const c of ['sessions', ...COLLECTIONS]) {
       if (!L[c]) L[c] = {};
